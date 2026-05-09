@@ -88,3 +88,9 @@
 **Vulnerability:** A single corrupted record in the database (violating the Zod schema) caused the `getAll` endpoint to crash with a 500 error for the user, effectively locking them out of their dashboard.
 **Learning:** Strict schema validation on read (`.parse()`) is a double-edged sword. While it guarantees data integrity for the application, it creates a "Fragile Read" vulnerability where one bad apple spoils the bunch.
 **Prevention:** On list endpoints (`findMany`), use `.safeParse()` inside a `reduce` or `filter` operation to gracefully skip corrupted records while logging the anomaly for administrative repair, rather than crashing the entire request.
+
+## 2026-05-09 - PII Leakage in Error Tracking
+
+**Vulnerability:** TRPC error middleware passed the raw error object to Sentry (`Sentry.captureException(result.error)`), potentially leaking PII attached to custom error properties or inner `cause` objects.
+**Learning:** Blindly logging full error objects to third-party services is dangerous. Libraries like Zod or TRPC might attach raw request inputs (which can contain emails, locations, etc.) to the error.
+**Prevention:** Implement an error scrubbing step before capturing exceptions. Create a new Error object and explicitly copy only safe properties (e.g., `message`, `name`, `stack`) to ensure no extraneous PII is leaked.
