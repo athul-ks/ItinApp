@@ -47,7 +47,13 @@ const errorLoggingMiddleware = t.middleware(async ({ path, type, next }) => {
   const result = await next();
   if (!result.ok) {
     console.error(`tRPC failed on ${path}: ${result.error.message}`);
-    Sentry.captureException(result.error, {
+
+    // Scrub PII from error object before sending to Sentry to comply with UK Data Use and Access Act 2025
+    const safeError = new Error(result.error.message);
+    safeError.name = result.error.name;
+    safeError.stack = result.error.stack;
+
+    Sentry.captureException(safeError, {
       extra: { path, type },
     });
   }
