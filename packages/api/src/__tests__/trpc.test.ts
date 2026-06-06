@@ -49,10 +49,15 @@ describe('tRPC Middleware & Error Handling', () => {
     await expect(caller.protectedTest()).rejects.toThrow('UNAUTHORIZED');
   });
 
-  it('should log errors to Console and Sentry in errorLoggingMiddleware', async () => {
+  it('should log scrubbed errors to Console and Sentry in errorLoggingMiddleware', async () => {
+    const Sentry = await import('@sentry/nextjs');
+    vi.mocked(Sentry.captureException).mockClear();
+
     const testRouter = createTRPCRouter({
       fail: publicProcedure.query(() => {
-        throw new Error('Kaboom');
+        const err: any = new Error('Kaboom');
+        err.secretPII = 'user@example.com';
+        throw err;
       }),
     });
 
@@ -66,7 +71,13 @@ describe('tRPC Middleware & Error Handling', () => {
 
     expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('tRPC failed on fail'));
 
-    const Sentry = await import('@sentry/nextjs');
     expect(Sentry.captureException).toHaveBeenCalled();
+
+    // Get the last call to ensure we get the error from this specific test
+    const mockCalls = vi.mocked(Sentry.captureException).mock.calls;
+    const capturedError = mockCalls[mockCalls.length - 1][0] as Error;
+    expect(capturedError).toBeInstanceOf(Error);
+    expect(capturedError.message).toBe('Kaboom');
+    expect((capturedError as any).secretPII).toBeUndefined();
   });
 });
